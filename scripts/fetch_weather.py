@@ -11,6 +11,8 @@ import json
 import datetime
 from pathlib import Path
 
+from validator import filter_valid_locations
+
 # Taiwan 22 Administrative Divisions Coordinates (Center Points)
 CITY_COORDINATES = {
     "臺北市": {"lat": 25.0330, "lon": 121.5654},
@@ -55,31 +57,27 @@ def normalize_city_name(name: str) -> str:
     """Normalize '台' to '臺' for coordinate lookups."""
     return name.replace("台", "臺")
 
+CWA_ENDPOINT = "https://opendata.cwa.gov.tw/api/v1/rest/datastore/F-C0032-001"
+
+
+def describe_error(exc: Exception) -> str:
+    """Summarise an exception without its message, which may contain the request URL (and API key)."""
+    status = getattr(getattr(exc, "response", None), "status_code", None)
+    return type(exc).__name__ + (f" (HTTP {status})" if status else "")
+
+
 def fetch_cwa_raw_data(api_key: str) -> dict:
-    """Fetch raw JSON from CWA API with requests or urllib fallback."""
-    url = f"https://opendata.cwa.gov.tw/api/v1/rest/datastore/F-C0032-001?Authorization={api_key}&format=JSON"
-    
-    # Try requests first
-    try:
-        import requests
-        resp = requests.get(url, timeout=15)
-        resp.raise_for_status()
-        return resp.json()
-    except (ImportError, Exception):
-        # Fallback to standard library urllib
-        import urllib.request
-        import ssl
-        
-        req = urllib.request.Request(url, headers={"User-Agent": "Taiwan-Weather-GIS/1.0"})
-        # Attempt with default SSL context, then unverified context if certificate verification fails
-        try:
-            ctx = ssl.create_default_context()
-            with urllib.request.urlopen(req, context=ctx, timeout=15) as response:
-                return json.loads(response.read().decode("utf-8"))
-        except Exception:
-            ctx = ssl._create_unverified_context()
-            with urllib.request.urlopen(req, context=ctx, timeout=15) as response:
-                return json.loads(response.read().decode("utf-8"))
+    """Fetch raw JSON from CWA API over verified TLS only."""
+    import requests
+
+    resp = requests.get(
+        CWA_ENDPOINT,
+        params={"Authorization": api_key, "format": "JSON"},
+        headers={"User-Agent": "Taiwan-Weather-GIS/1.0"},
+        timeout=15,
+    )
+    resp.raise_for_status()
+    return resp.json()
 
 def parse_weather_data(raw_data: dict) -> list:
     """Parse CWA F-C0032-001 records into standard location items."""
@@ -184,17 +182,21 @@ def main():
     source = "fallback"
 
     if api_key:
-        print(f"[*] Fetching live data from CWA API (Key: {api_key[:6]}***)...")
+        print("[*] Fetching live data from CWA API...")
         try:
             raw_data = fetch_cwa_raw_data(api_key)
             if raw_data.get("success") == "true" or "records" in raw_data:
-                locations = parse_weather_data(raw_data)
-                source = "CWA OpenData Live API"
-                print(f"[+] Successfully fetched {len(locations)} locations from CWA.")
+                parsed = parse_weather_data(raw_data)
+                locations, rejected = filter_valid_locations(parsed)
+                for idx, errors in rejected:
+                    print(f"[!] Dropped record #{idx}: {', '.join(errors)}")
+                if locations:
+                    source = "CWA OpenData Live API"
+                print(f"[+] {len(locations)} valid / {len(parsed)} locations from CWA.")
             else:
-                print(f"[!] Warning: CWA API returned non-success: {raw_data.get('message', 'Unknown error')}")
+                print("[!] Warning: CWA API returned a non-success response.")
         except Exception as e:
-            print(f"[!] Error fetching from CWA API: {e}")
+            print(f"[!] Error fetching from CWA API: {describe_error(e)}")
     else:
         print("[!] Warning: CWA_API_KEY environment variable not found.")
 

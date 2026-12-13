@@ -3,6 +3,12 @@
  * Leaflet.js interactive map, real-time CWA data integration, and responsive UI.
  */
 
+// Escape external data before it is placed in HTML (innerHTML, Leaflet popups/divIcons)
+const HTML_ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "`": "&#96;" };
+function esc(value) {
+  return String(value ?? "").replace(/[&<>"'`]/g, ch => HTML_ESCAPES[ch]);
+}
+
 // Weather condition to FontAwesome icon mapping
 const WEATHER_ICON_MAP = [
   { match: ["雷", "陣雨"], icon: "fa-solid fa-cloud-bolt", color: "#a855f7" },
@@ -223,13 +229,13 @@ function createMarkerIcon(loc) {
   const iconInfo = getWeatherIcon(loc.weather);
 
   const html = `
-    <div class="gis-marker-pin pin-${gradeInfo.grade}" data-city="${loc.city}">
+    <div class="gis-marker-pin pin-${gradeInfo.grade}" data-city="${esc(loc.city)}">
       <div class="pin-pulse"></div>
       <div class="marker-badge">
         <i class="${iconInfo.icon}"></i>
-        <span>${loc.maxT}°</span>
+        <span>${esc(loc.maxT)}°</span>
       </div>
-      <div class="marker-city-tag">${loc.city}</div>
+      <div class="marker-city-tag">${esc(loc.city)}</div>
     </div>
   `;
 
@@ -250,22 +256,22 @@ function createPopupContent(loc) {
   return `
     <div class="popup-card">
       <div class="popup-header">
-        <span class="popup-city">${loc.city}</span>
+        <span class="popup-city">${esc(loc.city)}</span>
         <span class="popup-grade-badge ${gradeInfo.badgeClass}">${gradeInfo.label}</span>
       </div>
       <div class="popup-body">
         <div class="popup-weather">
           <i class="${iconInfo.icon}" style="color: ${iconInfo.color}"></i>
-          <span>${loc.weather}</span>
+          <span>${esc(loc.weather)}</span>
         </div>
         <div class="popup-temp-range">
-          ${loc.minT}°C ~ ${loc.maxT}°C
+          ${esc(loc.minT)}°C ~ ${esc(loc.maxT)}°C
         </div>
         <div class="popup-pop">
           <i class="fa-solid fa-droplet"></i>
-          <span>降雨機率：${loc.pop}</span>
+          <span>降雨機率：${esc(loc.pop)}</span>
         </div>
-        ${loc.ci ? `<div class="popup-comfort"><i class="fa-solid fa-heart-pulse"></i> 體感：${loc.ci}</div>` : ""}
+        ${loc.ci ? `<div class="popup-comfort"><i class="fa-solid fa-heart-pulse"></i> 體感：${esc(loc.ci)}</div>` : ""}
       </div>
     </div>
   `;
@@ -338,21 +344,21 @@ function renderSidebarList() {
     const isActive = AppState.activeCity && AppState.activeCity.city === loc.city ? "active" : "";
 
     return `
-      <div class="county-mini-card ${isActive}" data-city="${loc.city}">
+      <div class="county-mini-card ${isActive}" data-city="${esc(loc.city)}">
         <div class="mini-card-left">
           <i class="${iconInfo.icon}" style="color: ${iconInfo.color}; font-size: 1.3rem;"></i>
           <div>
-            <div class="mini-city-name">${loc.city}</div>
-            <div class="mini-weather-desc">${loc.weather}</div>
+            <div class="mini-city-name">${esc(loc.city)}</div>
+            <div class="mini-weather-desc">${esc(loc.weather)}</div>
           </div>
         </div>
         <div class="mini-card-right">
           <div class="mini-rain-chance" title="降雨機率">
             <i class="fa-solid fa-droplet"></i>
-            <span>${loc.pop}</span>
+            <span>${esc(loc.pop)}</span>
           </div>
           <div class="mini-temp-badge ${gradeInfo.miniClass}">
-            ${loc.maxT}°
+            ${esc(loc.maxT)}°
           </div>
         </div>
       </div>
@@ -426,23 +432,23 @@ function renderActiveCard(loc) {
     <div class="detail-card">
       <div class="detail-header">
         <div>
-          <h2 class="detail-city-name">${loc.city}</h2>
+          <h2 class="detail-city-name">${esc(loc.city)}</h2>
           <span style="font-size: 0.75rem; color: var(--text-muted);"><i class="fa-solid fa-location-dot"></i> 北緯 ${loc.lat.toFixed(2)}° · 東經 ${loc.lon.toFixed(2)}°</span>
         </div>
-        <span class="detail-badge ${gradeInfo.badgeClass}">${gradeInfo.label} (${loc.maxT}°C)</span>
+        <span class="detail-badge ${gradeInfo.badgeClass}">${gradeInfo.label} (${esc(loc.maxT)}°C)</span>
       </div>
 
       <div class="detail-main">
         <div class="detail-temp-display">
-          <span class="temp-number" style="color: ${gradeInfo.grade === 'hot' ? 'var(--temp-hot)' : (gradeInfo.grade === 'mild' ? 'var(--temp-mild)' : 'var(--temp-cool)')}">${loc.maxT}</span>
+          <span class="temp-number" style="color: ${gradeInfo.grade === 'hot' ? 'var(--temp-hot)' : (gradeInfo.grade === 'mild' ? 'var(--temp-mild)' : 'var(--temp-cool)')}">${esc(loc.maxT)}</span>
           <span class="temp-unit">°C</span>
         </div>
         <div class="detail-weather-info">
           <div class="weather-condition">
             <i class="${iconInfo.icon}" style="color: ${iconInfo.color}; font-size: 1.25rem;"></i>
-            <span>${loc.weather}</span>
+            <span>${esc(loc.weather)}</span>
           </div>
-          ${loc.ci ? `<div class="weather-comfort">${loc.ci}</div>` : ""}
+          ${loc.ci ? `<div class="weather-comfort">${esc(loc.ci)}</div>` : ""}
         </div>
       </div>
 
@@ -453,7 +459,7 @@ function renderActiveCard(loc) {
           </div>
           <div class="stat-text">
             <span class="stat-label">溫差範圍</span>
-            <span class="stat-val">${loc.minT}°C ~ ${loc.maxT}°C</span>
+            <span class="stat-val">${esc(loc.minT)}°C ~ ${esc(loc.maxT)}°C</span>
           </div>
         </div>
         <div class="detail-stat-item">
@@ -462,7 +468,7 @@ function renderActiveCard(loc) {
           </div>
           <div class="stat-text">
             <span class="stat-label">降雨機率</span>
-            <span class="stat-val">${loc.pop}</span>
+            <span class="stat-val">${esc(loc.pop)}</span>
           </div>
         </div>
       </div>
